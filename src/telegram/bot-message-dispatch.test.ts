@@ -1713,6 +1713,35 @@ describe("dispatchTelegramMessage draft streaming", () => {
     expect(draftStream.clear).toHaveBeenCalledTimes(1);
   });
 
+  it("does NOT send fallback when silent skip occurs (SILENT_REPLY_TOKEN)", async () => {
+    const draftStream = createDraftStream(999);
+    createTelegramDraftStream.mockReturnValue(draftStream);
+    dispatchReplyWithBufferedBlockDispatcher.mockImplementation(async ({ dispatcherOptions }) => {
+      // Silent skip — e.g. TTS audio delivered via media, subagent dedup
+      dispatcherOptions.onSkip({}, { reason: "silent", kind: "final" });
+      return { queuedFinal: false };
+    });
+
+    await dispatchWithContext({ context: createContext() });
+
+    // No fallback should be sent — the silent skip is intentional
+    expect(deliverReplies).not.toHaveBeenCalled();
+  });
+
+  it("does NOT send fallback when policy denies send", async () => {
+    const draftStream = createDraftStream(999);
+    createTelegramDraftStream.mockReturnValue(draftStream);
+    dispatchReplyWithBufferedBlockDispatcher.mockImplementation(async () => {
+      // Policy denied the send — no delivery, no error
+      return { queuedFinal: false, policyDenied: true };
+    });
+
+    await dispatchWithContext({ context: createContext() });
+
+    // No fallback — policy intentionally blocked the reply
+    expect(deliverReplies).not.toHaveBeenCalled();
+  });
+
   it("sends fallback and clears preview when deliver throws (dispatcher swallows error)", async () => {
     const draftStream = createDraftStream();
     createTelegramDraftStream.mockReturnValue(draftStream);

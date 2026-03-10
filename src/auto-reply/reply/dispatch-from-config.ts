@@ -101,6 +101,7 @@ const resolveSessionStoreLookup = (
 export type DispatchFromConfigResult = {
   queuedFinal: boolean;
   counts: Record<ReplyDispatchKind, number>;
+  policyDenied?: boolean;
 };
 
 export async function dispatchReplyFromConfig(params: {
@@ -333,7 +334,7 @@ export async function dispatchReplyFromConfig(params: {
       const counts = dispatcher.getQueuedCounts();
       recordProcessed("completed", { reason: "send_policy_deny" });
       markIdle("message_completed");
-      return { queuedFinal: false, counts };
+      return { queuedFinal: false, counts, policyDenied: true };
     }
 
     const shouldSendToolSummaries = ctx.ChatType !== "group" && ctx.CommandSource !== "native";

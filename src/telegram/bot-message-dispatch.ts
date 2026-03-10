@@ -492,6 +492,7 @@ export const dispatchTelegramMessage = async ({
   });
 
   let queuedFinal = false;
+  let policyDenied = false;
 
   if (statusReactionController) {
     void statusReactionController.setThinking();
@@ -511,7 +512,7 @@ export const dispatchTelegramMessage = async ({
 
   let dispatchError: unknown;
   try {
-    ({ queuedFinal } = await dispatchReplyWithBufferedBlockDispatcher({
+    const dispatchResult = await dispatchReplyWithBufferedBlockDispatcher({
       ctx: ctxPayload,
       cfg,
       dispatcherOptions: {
@@ -620,6 +621,8 @@ export const dispatchTelegramMessage = async ({
         onSkip: (_payload, info) => {
           if (info.reason !== "silent") {
             deliveryState.markNonSilentSkip();
+          } else {
+            deliveryState.markSilentSkip();
           }
         },
         onError: (err, info) => {
@@ -682,7 +685,9 @@ export const dispatchTelegramMessage = async ({
           : undefined,
         onModelSelected,
       },
-    }));
+    });
+    queuedFinal = dispatchResult.queuedFinal;
+    policyDenied = dispatchResult.policyDenied ?? false;
   } catch (err) {
     dispatchError = err;
     runtime.error?.(danger(`telegram dispatch failed: ${String(err)}`));
@@ -752,7 +757,10 @@ export const dispatchTelegramMessage = async ({
   }
   let sentFallback = false;
   const deliverySummary = deliveryState.snapshot();
-  if (dispatchError || (!deliverySummary.delivered && !queuedFinal)) {
+  if (
+    dispatchError ||
+    (!deliverySummary.delivered && !queuedFinal && !deliverySummary.silentSkipSeen && !policyDenied)
+  ) {
     const fallbackText = dispatchError
       ? "Something went wrong while processing your request. Please try again."
       : EMPTY_RESPONSE_FALLBACK;
